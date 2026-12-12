@@ -12,14 +12,52 @@ export interface RouteSeoMeta {
 
 const SITE_NAME = "SocialP";
 
-export function getSiteOrigin(): string {
-  if (typeof import.meta !== "undefined" && import.meta.env?.VITE_SITE_URL) {
-    return String(import.meta.env.VITE_SITE_URL).replace(/\/+$/, "");
-  }
-  if (typeof window !== "undefined" && window.location?.origin) {
-    return window.location.origin;
-  }
+export function normalizeOriginUrl(raw?: string | null): string {
+  const trimmed = (raw || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+export function resolveSiteOrigin(options?: {
+  viteSiteUrl?: string;
+  vercelProdUrl?: string;
+  vercelUrl?: string;
+  windowOrigin?: string;
+}): string {
+  const explicit = normalizeOriginUrl(options?.viteSiteUrl);
+  if (explicit) return explicit;
+
+  const vercelProd = normalizeOriginUrl(options?.vercelProdUrl);
+  if (vercelProd) return vercelProd;
+
+  const vercelDeploy = normalizeOriginUrl(options?.vercelUrl);
+  if (vercelDeploy) return vercelDeploy;
+
+  const runtimeOrigin = normalizeOriginUrl(options?.windowOrigin);
+  if (runtimeOrigin) return runtimeOrigin;
+
   return "https://socialp.example";
+}
+
+export function getSiteOrigin(): string {
+  const viteSiteUrl =
+    typeof import.meta !== "undefined" ? import.meta.env?.VITE_SITE_URL : undefined;
+  const vercelProdUrl =
+    typeof __VERCEL_PROJECT_PRODUCTION_URL__ !== "undefined"
+      ? __VERCEL_PROJECT_PRODUCTION_URL__
+      : undefined;
+  const vercelUrl =
+    typeof __VERCEL_URL__ !== "undefined" ? __VERCEL_URL__ : undefined;
+  const windowOrigin =
+    typeof window !== "undefined" ? window.location?.origin : undefined;
+
+  return resolveSiteOrigin({
+    viteSiteUrl,
+    vercelProdUrl,
+    vercelUrl,
+    windowOrigin,
+  });
 }
 
 function organizationSchema(origin: string): Record<string, unknown> {

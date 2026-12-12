@@ -7,8 +7,6 @@ const FRONTEND_DIR = path.resolve(import.meta.dirname, "..");
 const DIST_DIR = path.join(FRONTEND_DIR, "dist");
 const SSR_OUT_DIR = path.join(FRONTEND_DIR, ".prerender-tmp");
 
-const SITE_ORIGIN = (process.env.VITE_SITE_URL || "https://socialp.example").replace(/\/+$/, "");
-
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, "&amp;")
@@ -17,8 +15,8 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
-function buildHeadTags(meta) {
-  const canonicalUrl = `${SITE_ORIGIN}${meta.path === "/" ? "/" : meta.path}`;
+function buildHeadTags(meta, siteOrigin) {
+  const canonicalUrl = `${siteOrigin}${meta.path === "/" ? "/" : meta.path}`;
   const jsonLdScripts = (meta.jsonLd || [])
     .map(
       (schema) =>
@@ -45,12 +43,12 @@ function buildHeadTags(meta) {
     .join("\n");
 }
 
-function injectRouteIntoTemplate(templateHtml, meta, renderedBody) {
+function injectRouteIntoTemplate(templateHtml, meta, renderedBody, siteOrigin) {
   let html = templateHtml;
   // Strip existing default title and description before inserting route-specific SEO tags
   html = html.replace(/<title>[\s\S]*?<\/title>/i, "");
   html = html.replace(/<meta\s+name="description"[\s\S]*?\/>/i, "");
-  html = html.replace("</head>", `${buildHeadTags(meta)}\n  </head>`);
+  html = html.replace("</head>", `${buildHeadTags(meta, siteOrigin)}\n  </head>`);
   html = html.replace('<div id="root"></div>', `<div id="root">${renderedBody}</div>`);
   return html;
 }
@@ -70,7 +68,13 @@ async function run() {
 
   const entryFile = path.join(SSR_OUT_DIR, "entry-prerender.js");
   const ssrModule = await import(pathToFileURL(entryFile).href);
-  const { PUBLIC_SEO_ROUTES, resolveRouteSeo, renderRouteHtml } = ssrModule;
+  const { PUBLIC_SEO_ROUTES, resolveRouteSeo, resolveSiteOrigin, renderRouteHtml } = ssrModule;
+
+  const SITE_ORIGIN = resolveSiteOrigin({
+    viteSiteUrl: process.env.VITE_SITE_URL,
+    vercelProdUrl: process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    vercelUrl: process.env.VERCEL_URL,
+  });
 
   // Keep a clean SPA shell for private/authenticated routes (with noindex default)
   const privateShellHtml = templateHtml.replace(
@@ -82,7 +86,7 @@ async function run() {
   for (const route of PUBLIC_SEO_ROUTES) {
     const meta = resolveRouteSeo(route.path, SITE_ORIGIN);
     const bodyHtml = renderRouteHtml(route.path);
-    const finalHtml = injectRouteIntoTemplate(templateHtml, meta, bodyHtml);
+    const finalHtml = injectRouteIntoTemplate(templateHtml, meta, bodyHtml, SITE_ORIGIN);
 
     if (route.path === "/") {
       fs.writeFileSync(path.join(DIST_DIR, "index.html"), finalHtml, "utf-8");

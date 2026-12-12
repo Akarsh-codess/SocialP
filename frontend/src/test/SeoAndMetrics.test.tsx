@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import App from "@/App";
-import { PUBLIC_SEO_ROUTES, resolveRouteSeo } from "@/seo/routeMeta";
+import {
+  PUBLIC_SEO_ROUTES,
+  normalizeOriginUrl,
+  resolveRouteSeo,
+  resolveSiteOrigin,
+} from "@/seo/routeMeta";
 
 describe("SocialP SEO metadata, 404, consent, and public stats UI", () => {
   beforeEach(() => {
@@ -85,5 +90,43 @@ describe("SocialP SEO metadata, 404, consent, and public stats UI", () => {
     const declineBtn = screen.getByRole("button", { name: /Decline/i });
     fireEvent.click(declineBtn);
     expect(window.localStorage.getItem("socialp_analytics_consent")).toBe("declined");
+  });
+
+  it("resolves site origin with priority VITE_SITE_URL > VERCEL_PROJECT_PRODUCTION_URL > VERCEL_URL > window.location.origin", () => {
+    expect(normalizeOriginUrl("social-p.vercel.app/")).toBe("https://social-p.vercel.app");
+    expect(normalizeOriginUrl("https://social-p.vercel.app///")).toBe("https://social-p.vercel.app");
+
+    // Explicit VITE_SITE_URL overrides Vercel system URLs
+    expect(
+      resolveSiteOrigin({
+        viteSiteUrl: "https://custom.socialp.com/",
+        vercelProdUrl: "social-p.vercel.app",
+        vercelUrl: "social-p-preview.vercel.app",
+        windowOrigin: "http://localhost:5173",
+      }),
+    ).toBe("https://custom.socialp.com");
+
+    // VERCEL_PROJECT_PRODUCTION_URL fallback prepends https:// when VITE_SITE_URL is absent
+    expect(
+      resolveSiteOrigin({
+        vercelProdUrl: "social-p.vercel.app",
+        vercelUrl: "social-p-preview.vercel.app",
+        windowOrigin: "http://localhost:5173",
+      }),
+    ).toBe("https://social-p.vercel.app");
+
+    // VERCEL_URL fallback when VERCEL_PROJECT_PRODUCTION_URL is absent
+    expect(
+      resolveSiteOrigin({
+        vercelUrl: "social-p-git-main.vercel.app",
+      }),
+    ).toBe("https://social-p-git-main.vercel.app");
+
+    // Localhost client-side runtime fallback when no build URLs are set
+    expect(
+      resolveSiteOrigin({
+        windowOrigin: "http://localhost:5173",
+      }),
+    ).toBe("http://localhost:5173");
   });
 });

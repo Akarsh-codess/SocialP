@@ -4,9 +4,9 @@ import { StaticRouter } from "react-router-dom/server";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AppRoutes } from "@/App";
-import { PUBLIC_SEO_ROUTES, resolveRouteSeo } from "@/seo/routeMeta";
+import { PUBLIC_SEO_ROUTES, resolveRouteSeo, resolveSiteOrigin } from "@/seo/routeMeta";
 
-export { PUBLIC_SEO_ROUTES, resolveRouteSeo };
+export { PUBLIC_SEO_ROUTES, resolveRouteSeo, resolveSiteOrigin };
 
 export function renderRouteHtml(urlPath: string): string {
   const queryClient = new QueryClient({

@@ -4,6 +4,12 @@ import path from "path";
 
 export default defineConfig({
   plugins: [react()],
+  define: {
+    __VERCEL_PROJECT_PRODUCTION_URL__: JSON.stringify(
+      process.env.VERCEL_PROJECT_PRODUCTION_URL || "",
+    ),
+    __VERCEL_URL__: JSON.stringify(process.env.VERCEL_URL || ""),
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
