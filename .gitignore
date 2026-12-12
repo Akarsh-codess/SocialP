@@ -1,0 +1,46 @@
+# Environment variables
+.env
+.env.*
+frontend/.env*
+backend/.env*
+!.env.example
+
+# Keys, certs & logs
+*.pem
+*.key
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+coverage/
+venv/
+.venv/
+env/
+
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+*.tsbuildinfo
+
+# Databases & local storage
+*.db
+*.sqlite
+*.sqlite3
+backend/instance/
+backend/uploads/
+backend/tmp/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,36 @@
+# Render Blueprint for SocialP Backend + PostgreSQL (Reference / Optional)
+# Configure secret/domain env vars in your Render dashboard before deploying.
+services:
+  - type: web
+    name: socialp-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && flask --app run.py db upgrade
+    startCommand: gunicorn --config gunicorn.conf.py wsgi:app
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.13.14
+      - key: OTP_DELIVERY_MODE
+        value: provider
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: SESSION_COOKIE_SAMESITE
+        value: None
+      - key: TRUST_PROXY_COUNT
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: socialp-postgres
+          property: connectionString
+
+databases:
+  - name: socialp-postgres
+    databaseName: socialp
+    user: socialp_user

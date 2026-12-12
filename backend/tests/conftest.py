@@ -1,0 +1,27 @@
+"""Pytest fixtures for SocialP backend API tests."""
+
+from __future__ import annotations
+
+import pytest
+
+from app import create_app
+from app.extensions import db
+from app.services.delivery import clear_test_otp_outbox
+
+
+@pytest.fixture()
+def app():
+    application = create_app("testing")
+    with application.app_context():
+        db.create_all()
+        clear_test_otp_outbox()
+        yield application
+        db.session.remove()
+        db.drop_all()
+        db.engine.dispose()
+        clear_test_otp_outbox()
+
+
+@pytest.fixture()
+def client(app):
+    return app.test_client()
