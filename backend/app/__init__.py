@@ -24,11 +24,13 @@ logger = logging.getLogger("socialp.api")
 
 def create_app(config_name: str | None = None) -> Flask:
     """Create and configure the SocialP Flask application instance."""
-    env_file = PROJECT_ROOT / ".env"
-    if env_file.exists():
-        load_dotenv(env_file)
-
     selected_env = config_name or os.getenv("APP_ENV", "development")
+    if selected_env != "testing":
+        env_file = PROJECT_ROOT / ".env"
+        if env_file.exists():
+            load_dotenv(env_file)
+        if config_name is None:
+            selected_env = os.getenv("APP_ENV", "development")
     config_cls = CONFIG_MAP.get(selected_env, CONFIG_MAP["development"])
     config_mapping = config_cls.to_mapping()
 

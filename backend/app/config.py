@@ -6,6 +6,8 @@ import os
 import secrets
 from pathlib import Path
 
+from sqlalchemy.engine import make_url
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BASE_DIR.parent
 
@@ -13,6 +15,14 @@ PROJECT_ROOT = BASE_DIR.parent
 def normalize_database_url(raw_url: str) -> str:
     """Normalize PostgreSQL URLs for SQLAlchemy 2 + psycopg v3."""
     url = raw_url.strip()
+    if url.startswith("DATABASE_URL="):
+        url = url[len("DATABASE_URL=") :].strip()
+    if url.startswith("psql "):
+        url = url[len("psql ") :].strip()
+    if (url.startswith('"') and url.endswith('"')) or (
+        url.startswith("'") and url.endswith("'")
+    ):
+        url = url[1:-1].strip()
     if url.startswith("postgres://"):
         return "postgresql+psycopg://" + url[len("postgres://") :]
     if url.startswith("postgresql://"):
@@ -150,6 +160,17 @@ class ProductionConfig(BaseConfig):
             raise RuntimeError("DATABASE_URL must be set in production.")
         if db_uri.startswith("sqlite"):
             raise RuntimeError("SQLite is forbidden in production; configure PostgreSQL DATABASE_URL.")
+        try:
+            parsed_url = make_url(db_uri)
+        except Exception as exc:
+            raise RuntimeError(
+                "DATABASE_URL is invalid and could not be parsed. "
+                "Expected format: postgresql://user:password@host/dbname?sslmode=require"
+            ) from exc
+        if parsed_url.get_backend_name() != "postgresql" or not parsed_url.host or not parsed_url.database:
+            raise RuntimeError(
+                "DATABASE_URL must be a valid PostgreSQL connection URL including host and database name."
+            )
 
         if resolved.get("OTP_DELIVERY_MODE") == "dev_console":
             raise RuntimeError("OTP_DELIVERY_MODE=dev_console is forbidden in production.")

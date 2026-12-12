@@ -48,25 +48,18 @@ See also [SEO_METRICS_SCALING_GUIDE.md](file:///c:/SocialP/SEO_METRICS_SCALING_G
 
 ## 4. Step-by-Step Manual Account Setup (Requires Owner Authorization)
 
-### Step A — GitHub Repository Connection
-1. Create an empty repository on GitHub (do **not** initialize with README/license if pushing this existing local repo).
-2. Confirm `git status` shows no `.env`, `.db`, `.venv`, or secret files.
-3. Run locally:
-   ```bash
-   git branch -M main
-   git add .
-   git commit -m "Phase 1 & 2: SocialP foundation and deployment configuration"
-   git remote add origin https://github.com/<your-username>/<your-repo>.git
-   git push -u origin main
-   ```
+### Step A — GitHub Repository Connection (Completed)
+- Remote `origin` is connected to `https://github.com/Akarsh-codess/SocialP.git` (`main` branch).
+- Always keep `.env`, `*.db`, and real credentials out of Git (`git status` must never show secrets).
 
-### Step B — Provision PostgreSQL & Deploy Backend
-1. Provision a managed PostgreSQL database (Render PostgreSQL, Neon, Supabase, or Railway).
-2. Create a persistent Python Web Service pointing to the `backend` directory (or use [render.yaml](file:///c:/SocialP/render.yaml)):
+### Step B — Provision Neon PostgreSQL & Deploy Backend
+1. Provision a managed PostgreSQL database (Neon project `winter-butterfly-33522668` configured in local git-ignored `.env`).
+2. **Note on Local Port 5432 TLS:** If running `flask --app run.py db upgrade` from a local Windows network fails with `SSL SYSCALL error: Connection reset by peer (0x00002746/10054)` while port `443` succeeds, your local ISP, router, VPN, or antivirus SSL scanner is resetting outbound PostgreSQL TLS on port `5432`. Either test from an unrestricted network / disable local SSL inspection for port `5432`, or run `flask --app run.py db upgrade` during the backend host build/release phase.
+3. Create a persistent Python Web Service pointing to the `backend` directory (or use [render.yaml](file:///c:/SocialP/render.yaml)):
    - **Build Command:** `pip install -r requirements.txt && flask --app run.py db upgrade`
    - **Start Command:** `gunicorn --config gunicorn.conf.py wsgi:app`
    - **Health Check Path:** `/api/v1/health`
-3. Set all required backend environment variables (`APP_ENV=production`, `SECRET_KEY`, `DATABASE_URL`, `OTP_DELIVERY_MODE=provider`, `SESSION_COOKIE_SECURE=true`, `SESSION_COOKIE_SAMESITE=None`, `TRUST_PROXY_COUNT=1`, `CORS_ORIGINS`, `TRUSTED_HOSTS`).
+4. Set all required backend environment variables (`APP_ENV=production`, `SECRET_KEY`, `DATABASE_URL`, `OTP_DELIVERY_MODE=provider`, `SESSION_COOKIE_SECURE=true`, `SESSION_COOKIE_SAMESITE=None`, `TRUST_PROXY_COUNT=1`, `CORS_ORIGINS`, `TRUSTED_HOSTS`).
 
 ### Step C — Deploy Frontend on Vercel
 1. In Vercel, import your GitHub repository.

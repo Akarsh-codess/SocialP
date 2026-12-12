@@ -17,6 +17,14 @@ def test_normalize_database_url_converts_postgres_schemes():
         normalize_database_url("postgresql://user:pass@host:5432/socialp")
         == "postgresql+psycopg://user:pass@host:5432/socialp"
     )
+    assert (
+        normalize_database_url("psql 'postgresql://user:pass@host:5432/socialp?sslmode=require'")
+        == "postgresql+psycopg://user:pass@host:5432/socialp?sslmode=require"
+    )
+    assert (
+        normalize_database_url('DATABASE_URL="postgresql://user:pass@host:5432/socialp"')
+        == "postgresql+psycopg://user:pass@host:5432/socialp"
+    )
 
 
 def test_production_config_rejects_insecure_defaults(monkeypatch):
@@ -30,11 +38,16 @@ def test_production_config_rejects_insecure_defaults(monkeypatch):
     with pytest.raises(RuntimeError, match="SQLite is forbidden"):
         ProductionConfig.validate()
 
+    monkeypatch.setenv("DATABASE_URL", "not-a-valid-url")
+    with pytest.raises(RuntimeError, match="could not be parsed"):
+        ProductionConfig.validate()
+
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@db.example.com:5432/socialp")
     with pytest.raises(RuntimeError, match="dev_console"):
         ProductionConfig.validate()
 
     monkeypatch.setenv("OTP_DELIVERY_MODE", "provider")
+    monkeypatch.setenv("SESSION_COOKIE_SECURE", "true")
     monkeypatch.setenv("CORS_ORIGINS", "*")
     with pytest.raises(RuntimeError, match="Wildcard CORS_ORIGINS"):
         ProductionConfig.validate()
