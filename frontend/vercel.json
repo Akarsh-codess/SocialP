@@ -23,6 +23,7 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
+    { "source": "/api/v1/:path*", "destination": "https://socialp.onrender.com/api/v1/:path*" },
     { "source": "/(.*)", "destination": "/app-shell.html" }
   ]
 }

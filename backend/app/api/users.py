@@ -12,7 +12,7 @@ from app.models.user import User, UserProfile
 from app.schemas.user import OnboardingRequest, ProfileUpdateRequest
 from app.services.auth_service import record_audit_event
 from app.utils.auth_middleware import require_auth
-from app.utils.rate_limit import get_client_ip
+from app.utils.rate_limit import check_rate_limit, get_client_ip
 from app.utils.responses import api_error, api_success
 from app.utils.security import RESERVED_USERNAMES, USERNAME_REGEX, ensure_utc, utcnow
 
@@ -43,6 +43,16 @@ def _apply_username_change(profile: UserProfile, new_username: str | None) -> tu
 
 @users_bp.get("/username-available")
 def check_username_available():
+    allowed, retry_after = check_rate_limit(
+        "users_username_check", get_client_ip(), limit=60, window_seconds=60
+    )
+    if not allowed:
+        return api_error(
+            "RATE_LIMITED",
+            "Too many username checks. Please try again shortly.",
+            429,
+            {"retry_after_seconds": retry_after},
+        )
     raw = (request.args.get("username") or "").strip().lower()
     if not USERNAME_REGEX.match(raw):
         return api_success(

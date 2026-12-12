@@ -6,7 +6,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { apiRequest, setAccessToken } from "@/lib/api";
+import {
+  apiRequest,
+  clearAuthTokens,
+  getAccessToken,
+  tryRefreshSession,
+} from "@/lib/api";
 import type { User } from "@/types/api";
 
 interface AuthContextValue {
@@ -25,10 +30,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshUser = useCallback(async (): Promise<User | null> => {
     try {
+      // On page reload, rehydrate short-lived access + CSRF tokens via HttpOnly refresh cookie
+      if (!getAccessToken()) {
+        const refreshed = await tryRefreshSession();
+        if (refreshed.ok && refreshed.user) {
+          setUser(refreshed.user);
+          return refreshed.user;
+        }
+      }
       const res = await apiRequest<{ user: User }>("/auth/me");
       setUser(res.data.user);
       return res.data.user;
     } catch {
+      clearAuthTokens();
       setUser(null);
       return null;
     } finally {
@@ -44,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await apiRequest("/auth/logout", { method: "POST" });
     } finally {
-      setAccessToken(null);
+      clearAuthTokens();
       setUser(null);
     }
   }, []);

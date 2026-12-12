@@ -1,13 +1,32 @@
-import type { ApiErrorResponse, ApiSuccessResponse } from "@/types/api";
+import type { ApiErrorResponse, ApiSuccessResponse, User } from "@/types/api";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 
-// In-memory short-lived access token (supports cross-origin deployments without localStorage)
+// In-memory short-lived access & CSRF tokens (survives cross-origin navigation; rehydrated via /auth/refresh on reload)
 let inMemoryAccessToken: string | null = null;
-let refreshPromise: Promise<boolean> | null = null;
+let inMemoryCsrfToken: string | null = null;
+let refreshPromise: Promise<{ ok: boolean; user?: User }> | null = null;
 
 export function setAccessToken(token: string | null) {
   inMemoryAccessToken = token;
+}
+
+export function setAuthTokens(tokens: { accessToken?: string | null; csrfToken?: string | null }) {
+  if (tokens.accessToken !== undefined) {
+    inMemoryAccessToken = tokens.accessToken;
+  }
+  if (tokens.csrfToken !== undefined) {
+    inMemoryCsrfToken = tokens.csrfToken;
+  }
+}
+
+export function clearAuthTokens() {
+  inMemoryAccessToken = null;
+  inMemoryCsrfToken = null;
+}
+
+export function getAccessToken(): string | null {
+  return inMemoryAccessToken;
 }
 
 export class ApiError extends Error {
@@ -35,7 +54,7 @@ function getCookieValue(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-async function tryRefreshSession(): Promise<boolean> {
+export async function tryRefreshSession(): Promise<{ ok: boolean; user?: User }> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
     try {
@@ -44,19 +63,25 @@ async function tryRefreshSession(): Promise<boolean> {
         credentials: "include",
       });
       if (!res.ok) {
-        inMemoryAccessToken = null;
-        return false;
+        clearAuthTokens();
+        return { ok: false };
       }
       const data = (await res.json().catch(() => null)) as ApiSuccessResponse<{
         access_token?: string;
+        csrf_token?: string;
+        user?: User;
       }> | null;
       if (data?.success && data.data?.access_token) {
-        inMemoryAccessToken = data.data.access_token;
-        return true;
+        setAuthTokens({
+          accessToken: data.data.access_token,
+          csrfToken: data.data.csrf_token ?? null,
+        });
+        return { ok: true, user: data.data.user };
       }
-      return false;
+      clearAuthTokens();
+      return { ok: false };
     } catch {
-      return false;
+      return { ok: false };
     } finally {
       refreshPromise = null;
     }
@@ -81,8 +106,8 @@ export async function apiRequest<T>(
   }
 
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
-    const csrfToken = getCookieValue("socialp_csrf_token");
-    if (csrfToken) {
+    const csrfToken = inMemoryCsrfToken || getCookieValue("socialp_csrf_token");
+    if (csrfToken && !headers.has("X-CSRF-Token")) {
       headers.set("X-CSRF-Token", csrfToken);
     }
   }
@@ -103,7 +128,7 @@ export async function apiRequest<T>(
     !path.startsWith("/auth/refresh")
   ) {
     const refreshed = await tryRefreshSession();
-    if (refreshed) {
+    if (refreshed.ok) {
       return apiRequest<T>(path, options, false);
     }
   }

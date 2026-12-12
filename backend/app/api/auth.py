@@ -45,13 +45,18 @@ def _parse_json(schema_cls):
     return schema_cls.model_validate(raw)
 
 
-def _attach_auth_cookies(response, access_token: str, refresh_token: str):
+def _attach_auth_cookies(
+    response,
+    access_token: str,
+    refresh_token: str,
+    csrf_token: str | None = None,
+):
     secure = current_app.config.get("SESSION_COOKIE_SECURE", False)
     samesite = current_app.config.get("SESSION_COOKIE_SAMESITE", "Lax")
     domain = current_app.config.get("SESSION_COOKIE_DOMAIN")
     access_ttl = current_app.config["ACCESS_TOKEN_TTL_MINUTES"] * 60
     refresh_ttl = current_app.config["REFRESH_TOKEN_TTL_DAYS"] * 86400
-    csrf_token = generate_random_token(24)
+    token_value = csrf_token or generate_random_token(24)
 
     response.set_cookie(
         ACCESS_COOKIE_NAME,
@@ -75,7 +80,7 @@ def _attach_auth_cookies(response, access_token: str, refresh_token: str):
     )
     response.set_cookie(
         CSRF_COOKIE_NAME,
-        csrf_token,
+        token_value,
         max_age=refresh_ttl,
         httponly=False,
         secure=secure,
@@ -83,7 +88,7 @@ def _attach_auth_cookies(response, access_token: str, refresh_token: str):
         domain=domain,
         path="/",
     )
-    return csrf_token
+    return token_value
 
 
 def _clear_auth_cookies(response):
@@ -149,18 +154,25 @@ def verify_otp():
             user_agent=request.headers.get("User-Agent"),
             ip_address=ip,
         )
+        csrf_token = generate_random_token(24)
         body, status = api_success(
             data={
                 "user": result["user"],
                 "access_token": result["access_token"],
                 "refresh_token": result["refresh_token"],
                 "expires_in_seconds": result["expires_in_seconds"],
+                "csrf_token": csrf_token,
             },
             message="Account verified and authenticated.",
             status_code=200,
         )
         resp = make_response(body, status)
-        _attach_auth_cookies(resp, result["access_token"], result["refresh_token"])
+        _attach_auth_cookies(
+            resp,
+            result["access_token"],
+            result["refresh_token"],
+            csrf_token=csrf_token,
+        )
         return resp
     except ValidationError as exc:
         return api_error("VALIDATION_ERROR", exc.errors()[0]["msg"], 422, {"errors": exc.errors()})
@@ -218,17 +230,24 @@ def login():
             user_agent=request.headers.get("User-Agent"),
             ip_address=ip,
         )
+        csrf_token = generate_random_token(24)
         body, status = api_success(
             data={
                 "user": result["user"],
                 "access_token": result["access_token"],
                 "refresh_token": result["refresh_token"],
                 "expires_in_seconds": result["expires_in_seconds"],
+                "csrf_token": csrf_token,
             },
             message="Logged in successfully.",
         )
         resp = make_response(body, status)
-        _attach_auth_cookies(resp, result["access_token"], result["refresh_token"])
+        _attach_auth_cookies(
+            resp,
+            result["access_token"],
+            result["refresh_token"],
+            csrf_token=csrf_token,
+        )
         return resp
     except ValidationError as exc:
         return api_error("VALIDATION_ERROR", exc.errors()[0]["msg"], 422, {"errors": exc.errors()})
@@ -303,15 +322,24 @@ def reset_password():
 @auth_bp.post("/refresh")
 def refresh():
     raw_refresh = None
+    via_cookie = False
     body_json = request.get_json(silent=True) or {}
     if isinstance(body_json, dict) and body_json.get("refresh_token"):
         parsed = RefreshTokenRequest.model_validate(body_json)
         raw_refresh = parsed.refresh_token
     else:
         raw_refresh = request.cookies.get(REFRESH_COOKIE_NAME)
+        via_cookie = bool(raw_refresh)
 
     if not raw_refresh:
         return api_error("INVALID_SESSION", "Refresh token is required.", 401)
+
+    if via_cookie:
+        origin = (request.headers.get("Origin") or "").rstrip("/")
+        allowed_origins = {o.rstrip("/") for o in current_app.config.get("CORS_ORIGINS", [])}
+        host_origin = request.host_url.rstrip("/")
+        if origin and origin not in allowed_origins and origin != host_origin:
+            return api_error("FORBIDDEN_ORIGIN", "Cross-origin refresh rejected.", 403)
 
     try:
         result = refresh_user_session(
@@ -319,17 +347,24 @@ def refresh():
             user_agent=request.headers.get("User-Agent"),
             ip_address=get_client_ip(),
         )
+        csrf_token = generate_random_token(24)
         body, status = api_success(
             data={
                 "user": result["user"],
                 "access_token": result["access_token"],
                 "refresh_token": result["refresh_token"],
                 "expires_in_seconds": result["expires_in_seconds"],
+                "csrf_token": csrf_token,
             },
             message="Session refreshed.",
         )
         resp = make_response(body, status)
-        _attach_auth_cookies(resp, result["access_token"], result["refresh_token"])
+        _attach_auth_cookies(
+            resp,
+            result["access_token"],
+            result["refresh_token"],
+            csrf_token=csrf_token,
+        )
         return resp
     except AuthServiceError as exc:
         return api_error(exc.code, exc.message, exc.status_code, exc.details)

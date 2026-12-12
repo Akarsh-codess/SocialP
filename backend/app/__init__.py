@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import random
+import sqlite3
 import time
 import uuid
 from pathlib import Path
@@ -12,6 +14,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, g, request
 from flask_cors import CORS
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.api import ALL_BLUEPRINTS
@@ -20,6 +24,23 @@ from app.extensions import db, migrate
 from app.utils.responses import api_error
 
 logger = logging.getLogger("socialp.api")
+_sqlite_pragma_registered = False
+
+
+def _ensure_sqlite_foreign_keys() -> None:
+    """Enable SQLite PRAGMA foreign_keys=ON once per process without affecting PostgreSQL."""
+    global _sqlite_pragma_registered
+    if _sqlite_pragma_registered:
+        return
+
+    @event.listens_for(Engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record):
+        if isinstance(dbapi_connection, sqlite3.Connection):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+    _sqlite_pragma_registered = True
 
 
 def create_app(config_name: str | None = None) -> Flask:
@@ -58,6 +79,7 @@ def create_app(config_name: str | None = None) -> Flask:
         instance_dir = Path(app.root_path).parent / "instance"
         instance_dir.mkdir(parents=True, exist_ok=True)
 
+    _ensure_sqlite_foreign_keys()
     db.init_app(app)
     migrate.init_app(app, db)
 
@@ -69,6 +91,7 @@ def create_app(config_name: str | None = None) -> Flask:
         origins=app.config["CORS_ORIGINS"],
         supports_credentials=True,
         allow_headers=["Content-Type", "Authorization", "X-CSRF-Token"],
+        expose_headers=["X-Request-ID"],
         methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     )
 
@@ -103,24 +126,33 @@ def create_app(config_name: str | None = None) -> Flask:
             response.headers["Cache-Control"] = "no-store"
 
         # Record lightweight non-PII API request latency & error metric
+        # Always persist errors (>=400) and slow requests; sample normal 2xx/3xx traffic
         started = getattr(g, "request_started_at", None)
         if started is not None and request.path.startswith("/api/v1/"):
             latency_ms = (time.perf_counter() - started) * 1000.0
             if not request.path.startswith(("/api/v1/health", "/api/v1/ready")):
-                try:
-                    from app.models.analytics import ApiRequestMetric
+                sample_rate = float(app.config.get("METRICS_SAMPLE_RATE", 0.2))
+                slow_ms = float(app.config.get("METRICS_SLOW_MS", 250.0))
+                should_record = (
+                    response.status_code >= 400
+                    or latency_ms >= slow_ms
+                    or random.random() < sample_rate
+                )
+                if should_record:
+                    try:
+                        from app.models.analytics import ApiRequestMetric
 
-                    db.session.add(
-                        ApiRequestMetric(
-                            endpoint=request.path[:120],
-                            method=request.method[:10],
-                            status_code=response.status_code,
-                            latency_ms=latency_ms,
+                        db.session.add(
+                            ApiRequestMetric(
+                                endpoint=request.path[:120],
+                                method=request.method[:10],
+                                status_code=response.status_code,
+                                latency_ms=latency_ms,
+                            )
                         )
-                    )
-                    db.session.commit()
-                except Exception:
-                    db.session.rollback()
+                        db.session.commit()
+                    except Exception:
+                        db.session.rollback()
 
             if not app.config.get("TESTING"):
                 logger.info(
@@ -148,5 +180,13 @@ def create_app(config_name: str | None = None) -> Flask:
     @app.errorhandler(500)
     def handle_internal_error(_err):
         return api_error("INTERNAL_ERROR", "An unexpected server error occurred.", 500)
+
+    @app.cli.command("prune-metrics")
+    def prune_metrics_command():
+        """Prune old API request metrics and page-view events beyond retention windows."""
+        from app.services.analytics_service import prune_old_telemetry
+
+        result = prune_old_telemetry()
+        print(json.dumps(result))
 
     return app

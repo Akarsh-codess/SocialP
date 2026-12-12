@@ -64,6 +64,11 @@ class User(db.Model):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+    otp_challenges: Mapped[list[OtpChallenge]] = relationship(
+        "OtpChallenge",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
     def to_public_dict(self) -> dict:
         """Return safe user representation without secrets."""
@@ -176,6 +181,8 @@ class OtpChallenge(db.Model):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     resend_available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+
+    user: Mapped[User | None] = relationship("User", back_populates="otp_challenges")
 
 
 class RateLimitBucket(db.Model):

@@ -78,6 +78,8 @@ class BaseConfig:
             "STORAGE_BACKEND": os.getenv("STORAGE_BACKEND", "local"),
             "CDN_BASE_URL": os.getenv("CDN_BASE_URL", "").strip(),
             "LOG_LEVEL": os.getenv("LOG_LEVEL", "INFO"),
+            "METRICS_SAMPLE_RATE": float(os.getenv("METRICS_SAMPLE_RATE", "0.2")),
+            "METRICS_SLOW_MS": float(os.getenv("METRICS_SLOW_MS", "250")),
             "TESTING": cls.TESTING,
             "DEBUG": cls.DEBUG,
         }
@@ -118,6 +120,7 @@ class TestingConfig(BaseConfig):
                 "SESSION_COOKIE_DOMAIN": None,
                 "TRUST_PROXY_COUNT": 0,
                 "TRUSTED_HOSTS": [],
+                "METRICS_SAMPLE_RATE": 1.0,
             }
         )
         return cfg

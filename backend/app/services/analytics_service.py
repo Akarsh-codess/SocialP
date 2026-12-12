@@ -414,3 +414,28 @@ def get_admin_growth_analytics(page: int = 1, per_page: int = 15) -> dict:
             "otp_resends": otp_resends_7d,
         },
     }
+
+
+def prune_old_telemetry(metrics_days: int = 30, page_views_days: int = 90) -> dict[str, int]:
+    """Delete expired telemetry rows beyond retention windows without touching user accounts."""
+    now = utcnow()
+    metrics_cutoff = now - timedelta(days=max(1, int(metrics_days)))
+    views_cutoff = now - timedelta(days=max(7, int(page_views_days)))
+
+    deleted_metrics = int(
+        ApiRequestMetric.query.filter(ApiRequestMetric.created_at < metrics_cutoff).delete(
+            synchronize_session=False
+        )
+        or 0
+    )
+    deleted_views = int(
+        PageViewEvent.query.filter(PageViewEvent.created_at < views_cutoff).delete(
+            synchronize_session=False
+        )
+        or 0
+    )
+    db.session.commit()
+    return {
+        "deleted_api_metrics": deleted_metrics,
+        "deleted_page_views": deleted_views,
+    }
