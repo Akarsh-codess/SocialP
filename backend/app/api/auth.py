@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 from flask import Blueprint, current_app, g, make_response, request
 from pydantic import ValidationError
 
@@ -36,6 +38,32 @@ from app.utils.responses import api_error, api_success
 from app.utils.security import generate_random_token
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/v1/auth")
+
+
+def _normalize_origin(raw_value: str | None, *, allow_trailing_slash: bool = False) -> str | None:
+    """Strictly parse an HTTP(S) origin (scheme://host[:port]) without path, query, or userinfo."""
+    if not raw_value or not isinstance(raw_value, str):
+        return None
+    candidate = raw_value.strip() if allow_trailing_slash else raw_value
+    if not candidate or any(ch.isspace() for ch in candidate):
+        return None
+    try:
+        parsed = urlsplit(candidate)
+    except ValueError:
+        return None
+    scheme = parsed.scheme.lower()
+    if scheme not in ("http", "https"):
+        return None
+    if not parsed.netloc or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+        return None
+    if parsed.query or parsed.fragment:
+        return None
+    if allow_trailing_slash:
+        if parsed.path not in ("", "/"):
+            return None
+    elif parsed.path != "":
+        return None
+    return f"{scheme}://{parsed.netloc.lower()}"
 
 
 def _parse_json(schema_cls):
@@ -335,10 +363,29 @@ def refresh():
         return api_error("INVALID_SESSION", "Refresh token is required.", 401)
 
     if via_cookie:
-        origin = (request.headers.get("Origin") or "").rstrip("/")
-        allowed_origins = {o.rstrip("/") for o in current_app.config.get("CORS_ORIGINS", [])}
-        host_origin = request.host_url.rstrip("/")
-        if origin and origin not in allowed_origins and origin != host_origin:
+        origin = _normalize_origin(request.headers.get("Origin"), allow_trailing_slash=False)
+        if not origin:
+            return api_error("FORBIDDEN_ORIGIN", "Valid Origin header is required.", 403)
+
+        allowed_origins: set[str] = set()
+        for configured in current_app.config.get("CORS_ORIGINS", []):
+            normalized = _normalize_origin(configured, allow_trailing_slash=True)
+            if normalized:
+                allowed_origins.add(normalized)
+
+        frontend_origin = _normalize_origin(
+            current_app.config.get("FRONTEND_URL"), allow_trailing_slash=True
+        )
+        if frontend_origin:
+            allowed_origins.add(frontend_origin)
+
+        # Permit same-origin host_url only when host is trusted (or non-production dev/test).
+        if current_app.config.get("TRUSTED_HOSTS") or current_app.config.get("APP_ENV") != "production":
+            host_origin = _normalize_origin(request.host_url, allow_trailing_slash=True)
+            if host_origin:
+                allowed_origins.add(host_origin)
+
+        if origin not in allowed_origins:
             return api_error("FORBIDDEN_ORIGIN", "Cross-origin refresh rejected.", 403)
 
     try:

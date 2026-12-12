@@ -189,6 +189,10 @@ class ProductionConfig(BaseConfig):
         if "*" in cors_origins:
             raise RuntimeError("Wildcard CORS_ORIGINS='*' is forbidden with credentialed requests.")
 
+        trusted_hosts = resolved.get("TRUSTED_HOSTS", [])
+        if "*" in trusted_hosts:
+            raise RuntimeError("Wildcard TRUSTED_HOSTS='*' is not permitted.")
+
 
 CONFIG_MAP = {
     "development": DevelopmentConfig,

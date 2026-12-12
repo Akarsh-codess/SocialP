@@ -66,12 +66,15 @@ def create_app(config_name: str | None = None) -> Flask:
 
     proxy_count = int(config_mapping.get("TRUST_PROXY_COUNT", 0))
     if proxy_count > 0:
+        # Trust X-Forwarded-For / X-Forwarded-Proto from known proxy hops, but never
+        # overwrite HTTP_HOST from client/upstream X-Forwarded-Host headers (x_host=0).
         app.wsgi_app = ProxyFix(  # type: ignore[assignment]
             app.wsgi_app,
             x_for=proxy_count,
             x_proto=proxy_count,
-            x_host=proxy_count,
-            x_prefix=proxy_count,
+            x_host=0,
+            x_port=0,
+            x_prefix=0,
         )
 
     # Ensure local instance directory exists for SQLite in development
