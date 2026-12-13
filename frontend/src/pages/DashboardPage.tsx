@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Circle, Compass, Link2, Sparkles } from "lucide-react";
+import { ArrowRight, CheckCircle2, Circle, Compass, Link2 } from "lucide-react";
 import { DashboardLayout } from "@/layouts/DashboardLayout";
 import { Alert, Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -124,7 +124,7 @@ export function DashboardPage() {
                         to="/profile"
                         className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline dark:text-brand-400"
                       >
-                        <Sparkles className="h-3.5 w-3.5" />
+                        <ArrowRight className="h-3.5 w-3.5" />
                         {item.action_label}
                       </Link>
                     </div>

@@ -1,30 +1,46 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   BarChart3,
   Bell,
+  Compass,
   LayoutDashboard,
   LogOut,
   Menu,
-  Moon,
   Search,
-  Sparkles,
-  Sun,
   UserCircle,
   X,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { SocialPLogo } from "@/components/BrandLogo";
 import { Badge } from "@/components/ui/Card";
+import { gsap } from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const reduceMotion = useReducedMotion();
   const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    gsap.registerPlugin(ScrollTrigger);
+    const ctx = gsap.context(() => {
+      gsap.utils.toArray<HTMLElement>("main h1, main h2, main h3").forEach((heading) => {
+        gsap.fromTo(heading, { y: 20, autoAlpha: 0 }, {
+          y: 0, autoAlpha: 1, duration: 0.65, ease: "power3.out",
+          scrollTrigger: { trigger: heading, start: "top 90%", once: true },
+        });
+      });
+    });
+    return () => ctx.revert();
+  }, [pathname]);
 
   const handleLogout = async () => {
     await logout();
@@ -35,7 +51,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
     const items = [
       { label: "Overview", to: "/dashboard", icon: LayoutDashboard, keywords: "dashboard home feed checklist credits" },
       { label: "Profile & Niche", to: "/profile", icon: UserCircle, keywords: "username bio skills privacy account" },
-      { label: "Onboarding Setup", to: "/onboarding", icon: Sparkles, keywords: "niche platforms goals account type" },
+      { label: "Onboarding Setup", to: "/onboarding", icon: Compass, keywords: "niche platforms goals account type" },
     ];
     if (user?.role === "super_admin") {
       items.push({
@@ -69,10 +85,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
     <div className="flex h-full flex-col justify-between p-4">
       <div>
         <Link to="/dashboard" className="mb-6 flex items-center gap-2.5 px-2 font-bold">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
-            <Sparkles className="h-5 w-5" />
-          </span>
-          <span className="text-lg">SocialP</span>
+          <SocialPLogo className="dashboard-brand-logo" />
         </Link>
 
         <nav aria-label="Workspace navigation" className="space-y-1">
@@ -130,8 +143,8 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950 md:block">
+    <div className="workspace-shell flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <aside className="workspace-sidebar hidden w-64 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950 md:block">
         <SidebarBody />
       </aside>
 
@@ -141,7 +154,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             className="fixed inset-0 bg-slate-900/50"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="relative z-10 w-64 bg-white dark:bg-slate-950">
+          <aside className="workspace-sidebar relative z-10 w-64 bg-white dark:bg-slate-950">
             <button
               type="button"
               aria-label="Close sidebar"
@@ -155,8 +168,8 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90 sm:px-6">
+      <div className="workspace-content flex min-w-0 flex-1 flex-col">
+        <header className="workspace-topbar sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -224,15 +237,6 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           <div className="relative flex items-center gap-2">
             <button
               type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            </button>
-
-            <button
-              type="button"
               onClick={() => setNotificationsOpen((v) => !v)}
               aria-label="Notifications"
               className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -261,7 +265,13 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <motion.main
+          key={pathname}
+          className="workspace-content flex-1 p-4 sm:p-6 lg:p-8"
+          initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        >{children}</motion.main>
       </div>
     </div>
   );
