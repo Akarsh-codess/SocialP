@@ -9,13 +9,13 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<NonNullable<ButtonProps["variant"]>, string> = {
   primary:
-    "bg-brand-600 text-white hover:bg-brand-700 focus-visible:ring-brand-500 shadow-sm",
+    "bg-black text-white hover:bg-slate-800 focus-visible:ring-black",
   secondary:
     "bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 focus-visible:ring-slate-500",
   outline:
-    "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 focus-visible:ring-brand-500",
+    "border border-slate-600 bg-transparent text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800 focus-visible:ring-brand-500",
   ghost:
-    "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 focus-visible:ring-brand-500",
+    "text-slate-700 underline-offset-4 hover:underline dark:text-slate-300 dark:hover:bg-slate-800 focus-visible:ring-brand-500",
   danger:
     "bg-rose-600 text-white hover:bg-rose-700 focus-visible:ring-rose-500",
 };
