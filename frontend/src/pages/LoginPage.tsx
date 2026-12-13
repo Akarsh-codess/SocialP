@@ -4,7 +4,7 @@ import { PublicLayout } from "@/layouts/PublicLayout";
 import { Alert, Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
-import { ApiError, apiRequest, setAccessToken } from "@/lib/api";
+import { ApiError, apiRequest, setAuthTokens } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import type { User } from "@/types/api";
 
@@ -21,13 +21,17 @@ export function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const res = await apiRequest<{ user: User; access_token?: string }>("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ contact, password }),
+      const res = await apiRequest<{ user: User; access_token?: string; csrf_token?: string }>(
+        "/auth/login",
+        {
+          method: "POST",
+          body: JSON.stringify({ contact, password }),
+        },
+      );
+      setAuthTokens({
+        accessToken: res.data.access_token ?? null,
+        csrfToken: res.data.csrf_token ?? null,
       });
-      if (res.data.access_token) {
-        setAccessToken(res.data.access_token);
-      }
       setUser(res.data.user);
       navigate(res.data.user.onboarding_completed ? "/dashboard" : "/onboarding");
     } catch (err) {

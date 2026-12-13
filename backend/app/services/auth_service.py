@@ -110,6 +110,14 @@ def _create_otp_challenge(
     )
     db.session.add(challenge)
     delivery = OtpDeliveryService.send_otp(channel=channel, contact=contact, otp=raw_otp, purpose=purpose)
+    if not delivery.delivered:
+        db.session.rollback()
+        raise AuthServiceError(
+            code="OTP_DELIVERY_UNAVAILABLE",
+            message="Verification code could not be delivered right now. Please try again later.",
+            status_code=503,
+            details={"delivery_mode": delivery.mode},
+        )
     return challenge, delivery
 
 
@@ -204,6 +212,15 @@ def register_account(
     ip_address: str | None = None,
 ) -> dict:
     """Register a user via email OR mobile and send a 5-minute verification OTP."""
+    configured, _ = OtpDeliveryService.is_channel_configured(channel)
+    if not configured:
+        raise AuthServiceError(
+            code="OTP_DELIVERY_UNAVAILABLE",
+            message="Verification code delivery is currently unavailable for this channel.",
+            status_code=503,
+            details={"delivery_mode": "provider_unconfigured"},
+        )
+
     existing = _find_user_by_contact(channel, contact)
     if existing is not None:
         if existing.is_verified:
@@ -314,6 +331,15 @@ def resend_otp_code(
             status_code=400,
         )
 
+    configured, _ = OtpDeliveryService.is_channel_configured(channel)
+    if not configured:
+        raise AuthServiceError(
+            code="OTP_DELIVERY_UNAVAILABLE",
+            message="Verification code delivery is currently unavailable for this channel.",
+            status_code=503,
+            details={"delivery_mode": "provider_unconfigured"},
+        )
+
     user = _find_user_by_contact(channel, contact)
     if user is None or (purpose == "register" and user.is_verified) or (purpose == "reset_password" and not user.is_verified):
         # Generic response to reduce enumeration
@@ -416,6 +442,15 @@ def request_password_reset(raw_contact: str, ip_address: str | None = None) -> d
             code="INVALID_CONTACT",
             message="Please enter a valid email address or mobile number.",
             status_code=400,
+        )
+
+    configured, _ = OtpDeliveryService.is_channel_configured(channel)
+    if not configured:
+        raise AuthServiceError(
+            code="OTP_DELIVERY_UNAVAILABLE",
+            message="Verification code delivery is currently unavailable for this channel.",
+            status_code=503,
+            details={"delivery_mode": "provider_unconfigured"},
         )
 
     user = _find_user_by_contact(channel, contact)

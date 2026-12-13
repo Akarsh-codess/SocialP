@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
+  BarChart3,
   Bell,
   LayoutDashboard,
   LogOut,
@@ -22,16 +23,47 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
 
   const handleLogout = async () => {
     await logout();
     navigate("/login");
   };
 
-  const navItems = [
-    { label: "Overview", to: "/dashboard", icon: LayoutDashboard },
-    { label: "Profile & Niche", to: "/profile", icon: UserCircle },
-  ];
+  const navItems = useMemo(() => {
+    const items = [
+      { label: "Overview", to: "/dashboard", icon: LayoutDashboard, keywords: "dashboard home feed checklist credits" },
+      { label: "Profile & Niche", to: "/profile", icon: UserCircle, keywords: "username bio skills privacy account" },
+      { label: "Onboarding Setup", to: "/onboarding", icon: Sparkles, keywords: "niche platforms goals account type" },
+    ];
+    if (user?.role === "super_admin") {
+      items.push({
+        label: "Admin Analytics",
+        to: "/super-admin/analytics",
+        icon: BarChart3,
+        keywords: "super admin growth metrics retention errors jobs",
+      });
+    }
+    return items;
+  }, [user?.role]);
+
+  const filteredRoutes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return navItems.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.keywords.toLowerCase().includes(q) ||
+        item.to.toLowerCase().includes(q),
+    );
+  }, [navItems, searchQuery]);
+
+  const handleSearchSelect = (to: string) => {
+    setSearchQuery("");
+    setSearchFocused(false);
+    navigate(to);
+  };
 
   const SidebarBody = () => (
     <div className="flex h-full flex-col justify-between p-4">
@@ -44,26 +76,28 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
         </Link>
 
         <nav aria-label="Workspace navigation" className="space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                onClick={() => setSidebarOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                    isActive
-                      ? "bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"
-                      : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                  }`
-                }
-              >
-                <Icon className="h-4 w-4" />
-                {item.label}
-              </NavLink>
-            );
-          })}
+          {navItems
+            .filter((item) => item.to !== "/onboarding")
+            .map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                      isActive
+                        ? "bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"
+                        : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </NavLink>
+              );
+            })}
         </nav>
 
         <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-900/60">
@@ -136,10 +170,54 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
                 type="search"
-                aria-label="Search workspace"
-                placeholder="Search recommendations, tools..."
+                aria-label="Jump to workspace page"
+                placeholder="Jump to workspace page..."
+                value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setSearchQuery("");
+                    setSearchFocused(false);
+                  } else if (e.key === "Enter" && filteredRoutes.length > 0) {
+                    e.preventDefault();
+                    handleSearchSelect(filteredRoutes[0].to);
+                  }
+                }}
                 className="w-64 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900"
               />
+              {searchFocused && searchQuery.trim() && (
+                <div
+                  role="listbox"
+                  aria-label="Workspace navigation results"
+                  className="absolute left-0 top-10 z-50 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-800 dark:bg-slate-900"
+                >
+                  {filteredRoutes.length === 0 ? (
+                    <p className="px-3 py-2 text-xs text-slate-500">
+                      No matching workspace pages
+                    </p>
+                  ) : (
+                    filteredRoutes.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.to}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handleSearchSelect(item.to);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Icon className="h-4 w-4 text-brand-600" />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

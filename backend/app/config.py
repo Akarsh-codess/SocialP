@@ -78,6 +78,8 @@ class BaseConfig:
             "STORAGE_BACKEND": os.getenv("STORAGE_BACKEND", "local"),
             "CDN_BASE_URL": os.getenv("CDN_BASE_URL", "").strip(),
             "LOG_LEVEL": os.getenv("LOG_LEVEL", "INFO"),
+            "METRICS_SAMPLE_RATE": float(os.getenv("METRICS_SAMPLE_RATE", "0.2")),
+            "METRICS_SLOW_MS": float(os.getenv("METRICS_SLOW_MS", "250")),
             "TESTING": cls.TESTING,
             "DEBUG": cls.DEBUG,
         }
@@ -118,6 +120,7 @@ class TestingConfig(BaseConfig):
                 "SESSION_COOKIE_DOMAIN": None,
                 "TRUST_PROXY_COUNT": 0,
                 "TRUSTED_HOSTS": [],
+                "METRICS_SAMPLE_RATE": 1.0,
             }
         )
         return cfg
@@ -185,6 +188,10 @@ class ProductionConfig(BaseConfig):
         cors_origins = resolved.get("CORS_ORIGINS", [])
         if "*" in cors_origins:
             raise RuntimeError("Wildcard CORS_ORIGINS='*' is forbidden with credentialed requests.")
+
+        trusted_hosts = resolved.get("TRUSTED_HOSTS", [])
+        if "*" in trusted_hosts:
+            raise RuntimeError("Wildcard TRUSTED_HOSTS='*' is not permitted.")
 
 
 CONFIG_MAP = {
